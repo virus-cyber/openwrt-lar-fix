@@ -15,9 +15,11 @@ jobs:
 
       - name: Download and extract OpenWrt SDK
         run: |
-          SDK_FILE=$(curl -sL "https://openwrt.org" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
+          HOST="downloads.openwrt.org"
+          DIR="releases/25.12.6/targets/x86/64"
+          SDK_FILE=$(curl -sL "https://${HOST}/${DIR}/" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
           echo "Found SDK: $SDK_FILE"
-          wget -q "https://openwrt.org$SDK_FILE" -O sdk.tar.zst
+          wget -q "https://${HOST}/${DIR}/${SDK_FILE}" -O sdk.tar.zst
           mkdir sdk && tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
 
       - name: Prepare feeds and LAR patch
@@ -27,7 +29,9 @@ jobs:
           ./scripts/feeds install -a
           make defconfig
           mkdir -p package/network/services/hostapd/patches
-          wget -q "https://githubusercontent.com" -O package/network/services/hostapd/patches/999-hostapd-lar.patch || rm -f package/network/services/hostapd/patches/999-hostapd-lar.patch
+          GH_HOST="://githubusercontent.com"
+          GH_PATH="coolsnowwolf/lede/master/package/network/services/hostapd/patches/999-hostapd-2.10-lar.patch"
+          wget -q "https://${GH_HOST}/${GH_PATH}" -O package/network/services/hostapd/patches/999-hostapd-lar.patch || rm -f package/network/services/hostapd/patches/999-hostapd-lar.patch
 
       - name: Compile hostapd / wpad
         working-directory: sdk
@@ -39,3 +43,4 @@ jobs:
         with:
           name: patched-wpad-x86_64
           path: sdk/bin/packages/x86_64/base/*wpad*
+
