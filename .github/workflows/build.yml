@@ -7,7 +7,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # Укажите вашу версию: 24.10.0 (для 24-й) или 25.12.6 (для вашей текущей)
       OPENWRT_VER: "25.12.6"
 
     steps:
