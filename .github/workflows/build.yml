@@ -22,25 +22,29 @@ jobs:
           wget -q "https://${HOST}/${DIR}/${SDK_FILE}" -O sdk.tar.zst
           mkdir sdk && tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
 
-      - name: Prepare feeds and LAR patch
+      - name: Prepare feeds and configure wpad
         working-directory: sdk
         run: |
           ./scripts/feeds update base
           ./scripts/feeds install -a
+          echo "CONFIG_PACKAGE_wpad-basic-mbedtls=m" >> .config
           make defconfig
-          mkdir -p package/network/services/hostapd/patches
-          GH_HOST="://githubusercontent.com"
-          GH_PATH="coolsnowwolf/lede/master/package/network/services/hostapd/patches/999-hostapd-2.10-lar.patch"
-          wget -q "https://${GH_HOST}/${GH_PATH}" -O package/network/services/hostapd/patches/999-hostapd-lar.patch || rm -f package/network/services/hostapd/patches/999-hostapd-lar.patch
 
-      - name: Compile hostapd / wpad
+      - name: Prepare hostapd source and apply LAR bypass
         working-directory: sdk
         run: |
-          make package/network/services/hostapd/compile V=s
+          make package/feeds/base/hostapd/prepare V=s
+          HW_FILE=$(find build_dir/target-* -name "hw_features.c" | head -n 1)
+          echo "Patching: $HW_FILE"
+          sed -i 's/HOSTAPD_CHAN_NO_IR/0/g' "$HW_FILE"
+
+      - name: Compile wpad
+        working-directory: sdk
+        run: |
+          make package/feeds/base/hostapd/compile V=s
 
       - name: Upload compiled packages
         uses: actions/upload-artifact@v4
         with:
           name: patched-wpad-x86_64
           path: sdk/bin/packages/x86_64/base/*wpad*
-
