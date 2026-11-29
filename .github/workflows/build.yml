@@ -1,4 +1,4 @@
-name: Build Patched WPAD for Intel LAR
+name: Build Fast Patched kmod-iwlwifi
 
 on:
   workflow_dispatch:
@@ -18,33 +18,40 @@ jobs:
           HOST="downloads.openwrt.org"
           DIR="releases/25.12.6/targets/x86/64"
           SDK_FILE=$(curl -sL "https://${HOST}/${DIR}/" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
-          echo "Found SDK: $SDK_FILE"
+          echo "Downloading: $SDK_FILE"
           wget -q "https://${HOST}/${DIR}/${SDK_FILE}" -O sdk.tar.zst
           mkdir sdk && tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
 
-      - name: Prepare feeds and configure wpad
+      - name: Configure ONLY kmod-iwlwifi
         working-directory: sdk
         run: |
           ./scripts/feeds update base
-          ./scripts/feeds install -a
-          echo "CONFIG_PACKAGE_wpad-basic-mbedtls=m" >> .config
+          ./scripts/feeds install mac80211 iwlwifi-firmware
+          cat << 'EOF' > .config
+          CONFIG_TARGET_x86=y
+          CONFIG_TARGET_x86_64=y
+          CONFIG_PACKAGE_kmod-iwlwifi=m
+          EOF
           make defconfig
 
-      - name: Prepare hostapd source and apply LAR bypass
+      - name: Patch iwlwifi to disable LAR (No IR)
         working-directory: sdk
         run: |
-          make package/feeds/base/hostapd/prepare V=s
-          HW_FILE=$(find build_dir/target-* -name "hw_features.c" | head -n 1)
-          echo "Patching: $HW_FILE"
-          sed -i 's/HOSTAPD_CHAN_NO_IR/0/g' "$HW_FILE"
+          make package/kernel/mac80211/prepare V=s
+          NVM_FILE=$(find build_dir/target-* -path "*/iwlwifi/*" -name "nvm.c" | head -n 1)
+          DRV_FILE=$(find build_dir/target-* -path "*/iwlwifi/*" -name "iwl-drv.c" | head -n 1)
+          echo "Patching: $NVM_FILE and $DRV_FILE"
+          sed -i 's/IWL_NVM_EXT_FEAT_LAR/0/g' "$NVM_FILE"
+          sed -i 's/iwlwifi_mod_params.lar_disable/1/g' "$DRV_FILE"
 
-      - name: Compile wpad
+      - name: Compile kmod-iwlwifi
         working-directory: sdk
         run: |
-          make package/feeds/base/hostapd/compile V=s
+          make package/kernel/mac80211/compile -j$(nproc) V=s
 
-      - name: Upload compiled packages
+      - name: Upload compiled kmod-iwlwifi
         uses: actions/upload-artifact@v4
         with:
-          name: patched-wpad-x86_64
-          path: sdk/bin/packages/x86_64/base/*wpad*
+          name: patched-iwlwifi-25.12.6
+          path: sdk/bin/targets/x86/64/packages/*iwlwifi*.apk
+
