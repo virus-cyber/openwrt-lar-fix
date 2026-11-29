@@ -6,9 +6,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      # Укажите нужную версию: 25.12.6 (текущая) или 24.10.8 (для 24-й ветки)
-      OPENWRT_VER: "25.12.6"
 
     steps:
       - name: Install dependencies
@@ -18,10 +15,9 @@ jobs:
 
       - name: Download and extract OpenWrt SDK
         run: |
-          BASE_URL="https://openwrt.org{OPENWRT_VER}/targets/x86/64"
-          SDK_FILE=$(curl -sL "${BASE_URL}/" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
-          echo "Downloading: ${BASE_URL}/${SDK_FILE}"
-          wget -q "${BASE_URL}/${SDK_FILE}" -O sdk.tar.zst
+          SDK_FILE=$(curl -sL "https://openwrt.org" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
+          echo "Found SDK: $SDK_FILE"
+          wget -q "https://openwrt.org$SDK_FILE" -O sdk.tar.zst
           mkdir sdk && tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
 
       - name: Prepare feeds and LAR patch
