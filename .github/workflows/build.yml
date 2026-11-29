@@ -37,7 +37,7 @@ jobs:
       - name: Patch iwlwifi to disable LAR (No IR)
         working-directory: sdk
         run: |
-          make package/kernel/mac80211/prepare V=s
+          make package/feeds/base/mac80211/prepare V=s
           NVM_FILE=$(find build_dir/target-* -path "*/iwlwifi/*" -name "nvm.c" | head -n 1)
           DRV_FILE=$(find build_dir/target-* -path "*/iwlwifi/*" -name "iwl-drv.c" | head -n 1)
           echo "Patching: $NVM_FILE and $DRV_FILE"
@@ -47,11 +47,10 @@ jobs:
       - name: Compile kmod-iwlwifi
         working-directory: sdk
         run: |
-          make package/kernel/mac80211/compile -j$(nproc) V=s
+          make package/feeds/base/mac80211/compile -j$(nproc) V=s
 
       - name: Upload compiled kmod-iwlwifi
         uses: actions/upload-artifact@v4
         with:
           name: patched-iwlwifi-25.12.6
           path: sdk/bin/targets/x86/64/packages/*iwlwifi*.apk
-
