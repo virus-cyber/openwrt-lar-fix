@@ -1,64 +1,29 @@
-name: Build Patched kmod-iwlwifi (OpenWrt 25.12.6)
+name: Auto Update Submodule
 
 on:
-  workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * 0'  # Runs weekly on Sunday at midnight UTC
+  workflow_dispatch:  # Allows manual triggering
 
 jobs:
-  build:
+  update-submodule:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang flex bison g++ gawk gettext git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd curl
-
-      - name: Download and extract OpenWrt 25.12.6 SDK
-        run: |
-          HOST="downloads.openwrt.org"
-          DIR="releases/25.12.6/targets/x86/64"
-          SDK_FILE=$(curl -sL "https://${HOST}/${DIR}/" | grep -oE 'openwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
-          echo "Downloading: $SDK_FILE"
-          wget -q "https://${HOST}/${DIR}/${SDK_FILE}" -O sdk.tar.zst
-          mkdir sdk && tar --use-compress-program=unzstd -xf sdk.tar.zst -C sdk --strip-components=1
-
-      - name: Configure ONLY kmod-iwlwifi
-        working-directory: sdk
-        run: |
-          ./scripts/feeds update base
-          ./scripts/feeds install mac80211 iwlwifi-firmware
-          cat << 'EOF' > .config
-          CONFIG_TARGET_x86=y
-          CONFIG_TARGET_x86_64=y
-          CONFIG_PACKAGE_kmod-iwlwifi=m
-          EOF
-          make defconfig
-
-      - name: Patch iwl-nvm-parse.c to disable LAR (No IR)
-        working-directory: sdk
-        run: |
-          make package/feeds/base/mac80211/prepare V=s
-          PARSE_FILE=$(find build_dir/target-* -path "*/iwlwifi/*" -name "iwl-nvm-parse.c" | head -n 1)
-          echo "Patching: $PARSE_FILE"
-          python3 -c '
-          import re, sys
-          p = sys.argv[1]
-          txt = open(p).read()
-          txt = re.sub(r"(bool\s+iwl_is_lar_supported\s*\([^)]*\)\s*\{)", r"\1\n\treturn false;", txt)
-          txt = txt.replace("IEEE80211_CHAN_NO_IR", "0")
-          open(p, "w").write(txt)
-          ' "$PARSE_FILE"
-          echo "--- Verification ---"
-          grep -A 5 "iwl_is_lar_supported" "$PARSE_FILE"
-
-      - name: Compile kmod-iwlwifi
-        working-directory: sdk
-        run: |
-          make package/feeds/base/mac80211/compile -j$(nproc) V=s
-
-      - name: Upload compiled kmod-iwlwifi
-        uses: actions/upload-artifact@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
         with:
-          name: patched-iwlwifi-25.12.6
-          path: sdk/bin/targets/x86/64/packages/*iwlwifi*.apk
+          submodules: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update Submodule
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          git submodule update --remote --force
+          git commit -am "Automated submodule update"
+          git push origin main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 
